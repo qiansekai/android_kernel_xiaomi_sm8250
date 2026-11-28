@@ -1,0 +1,68 @@
+name: Kernel Merge Diagnose
+on:
+  push:
+    branches:
+      - 'diag/**'
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/AstideLabs/android_kernel_xiaomi_sm8250.git
+          git fetch --no-tags upstream '+refs/heads/*:refs/remotes/upstream/*'
+          git branch -r | head -20
+
+      - name: Diagnose tree
+        run: |
+          set -u
+          echo "### our HEAD"
+          git log --date=short --pretty='%h %ad %an | %s' -3
+          echo
+          echo "### upstream refs"
+          git branch -r
+          echo
+          echo "### upstream/android17-aptusitu log (5)"
+          git log --date=short --pretty='%h %ad %an | %s' -5 upstream/android17-aptusitu
+          echo
+          echo "### key paths: upstream/android17-aptusitu"
+          for p in build.sh fs/susfs.c include/linux/susfs_def.h drivers/kernelsu drivers/rekernel drivers/baseband-guard arch/arm64/configs/alioth_defconfig arch/arm64/configs/vendor .github README.md localversion-st; do
+            if git ls-tree -r --name-only upstream/android17-aptusitu -- "$p" | head -1 | grep -q .; then
+              echo "PRESENT  $p"
+            else
+              echo "MISSING  $p"
+            fi
+          done
+          echo
+          echo "### key paths: ours (HEAD)"
+          for p in build.sh fs/susfs.c include/linux/susfs_def.h drivers/kernelsu drivers/rekernel arch/arm64/configs/alioth_defconfig .github/workflows; do
+            if git ls-tree -r --name-only HEAD -- "$p" | head -1 | grep -q .; then
+              echo "PRESENT  $p"
+            else
+              echo "MISSING  $p"
+            fi
+          done
+          echo
+          echo "### merge base + counts"
+          MB=$(git merge-base HEAD upstream/android17-aptusitu)
+          echo "merge-base=$MB"
+          git log --date=short --pretty='%h %ad %an | %s' -3 "$MB"
+          echo "ours-only commits: $(git rev-list --count $MB..HEAD)"
+          echo "upstream-only commits: $(git rev-list --count $MB..upstream/android17-aptusitu)"
+          echo
+          echo "### our custom commits (author kita)"
+          git log --date=short --pretty='%h %ad | %s' --author=kita "$MB..HEAD"
+          echo
+          echo "### files our custom commits touch"
+          git log --name-only --pretty=format: --author=kita "$MB..HEAD" | sort -u | grep -v '^$'
+          echo
+          echo "### upstream commits that DELETE key files"
+          git log --oneline --diff-filter=D --name-only "$MB..upstream/android17-aptusitu" -- arch/arm64/configs/alioth_defconfig fs/susfs.c | head -20

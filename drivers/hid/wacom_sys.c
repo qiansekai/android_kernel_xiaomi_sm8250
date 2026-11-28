@@ -2483,7 +2483,7 @@ static int wacom_parse_and_register(struct wacom *wacom, bool wireless)
 		goto fail_hw_stop;
 	}
 
-	if (features->device_type & WACOM_DEVICETYPE_WL_MONITOR)
+	if (features->device_type & WACOM_DEVICETYPE_WL_MONITOR) {
 		error = hid_hw_open(hdev);
 		if (error) {
 			hid_err(hdev, "hw open failed\n");

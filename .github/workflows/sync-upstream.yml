@@ -22,16 +22,16 @@ jobs:
         run: |
           set -e
           git remote add upstream https://github.com/AstideLabs/android_kernel_xiaomi_sm8250.git
-          git fetch upstream android16-aptusitu --unshallow || git fetch upstream android16-aptusitu
+          git fetch upstream android17-aptusitu --unshallow || git fetch upstream android17-aptusitu
           git fetch origin
           if git rev-parse origin/upstream-track >/dev/null 2>&1; then
-            AHEAD=$(git rev-list --count origin/upstream-track..upstream/android16-aptusitu 2>/dev/null || echo 0)
+            AHEAD=$(git rev-list --count origin/upstream-track..upstream/android17-aptusitu 2>/dev/null || echo 0)
           else
             AHEAD=1
           fi
           echo "AHEAD=$AHEAD" >> "$GITHUB_ENV"
           echo "upstream ahead by $AHEAD commits"
-          git push origin upstream/android16-aptusitu:refs/heads/upstream-track --force
+          git push origin upstream/android17-aptusitu:refs/heads/upstream-track --force
 
       - name: Notify upstream update
         if: env.AHEAD != '0'

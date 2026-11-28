@@ -213,23 +213,25 @@ echo "Cleaning..."
 
 rm -rf out/
 
-# AnyKernel3: persistent cache → copy into anykernel/ (no daily GitHub clone)
-need_ak3=0
-if [ "$FORCE_NET" = "1" ]; then
-    need_ak3=1
-elif [ ! -f "$AK3_CACHE_DIR/anykernel.sh" ]; then
-    need_ak3=1
-fi
-if [ "$need_ak3" = "1" ]; then
+# AnyKernel3: in-repo bundle first (upstream AstideLabs/AnyKernel3 was removed),
+# then persistent cache, then network clone as last resort.
+BUNDLED_AK3="$KERNEL_ROOT/anykernel3"
+if [ -f "$BUNDLED_AK3/anykernel.sh" ]; then
+    echo "[bundle] use in-repo AnyKernel3 at $BUNDLED_AK3"
+    AK3_SRC="$BUNDLED_AK3"
+elif [ "$FORCE_NET" = "1" ] || [ ! -f "$AK3_CACHE_DIR/anykernel.sh" ]; then
     echo "[net] clone AnyKernel3 into $AK3_CACHE_DIR"
     rm -rf "$AK3_CACHE_DIR"
     mkdir -p "$(dirname "$AK3_CACHE_DIR")"
-    git_clone_gh "https://github.com/AstideLabs/AnyKernel3" -b master --single-branch --depth=1 "$AK3_CACHE_DIR"
+    git_clone_gh "https://github.com/AstideLabs/AnyKernel3" -b master --single-branch --depth=1 "$AK3_CACHE_DIR" \
+        || git_clone_gh "https://github.com/osm0sis/AnyKernel3" -b master --single-branch --depth=1 "$AK3_CACHE_DIR"
+    AK3_SRC="$AK3_CACHE_DIR"
 else
     echo "[cache] reuse AnyKernel3 at $AK3_CACHE_DIR"
+    AK3_SRC="$AK3_CACHE_DIR"
 fi
 rm -rf anykernel
-cp -a "$AK3_CACHE_DIR" anykernel
+cp -a "$AK3_SRC" anykernel
 rm -rf anykernel/.git
 
 # SKIP_AOSP # ------------- Building for AOSP -------------

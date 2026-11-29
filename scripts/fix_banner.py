@@ -102,6 +102,29 @@ for old, new in [
         patched += 1
         pos = idx + len(old)
 
+# 4) linux_proc_banner: "%s version %s (<by>@<host>) (<compiler>) %s".
+# /proc/version is formatted from this string, and the build host plus the
+# compiler version are baked in at compile time (LINUX_COMPILE_BY/HOST and
+# LINUX_COMPILER), so patching linux_banner alone leaves them exposed.
+PROC_BANNER_OLD = b'%s version %s ('
+PROC_BANNER_NEW = (b'%s version %s (builder@pangu-build) '
+                   b'(clang version 10.0.7 for Android NDK) %s')
+
+start = data.find(PROC_BANNER_OLD)
+if start >= 0:
+    end = data.find(b'\x00', start)
+    old_len = end - start
+    if len(PROC_BANNER_NEW) <= old_len:
+        data[start:start + len(PROC_BANNER_NEW)] = PROC_BANNER_NEW
+        data[start + len(PROC_BANNER_NEW):end] = b'\x00' * (old_len - len(PROC_BANNER_NEW))
+        print(f'  proc_banner replaced ({old_len} -> {len(PROC_BANNER_NEW)} bytes) at offset {start}')
+        patched += 1
+    else:
+        print(f'  WARNING: proc_banner replacement ({len(PROC_BANNER_NEW)}B) longer than '
+              f'original ({old_len}B), skipped')
+else:
+    print('  WARNING: linux_proc_banner not found')
+
 if patched > 0:
     with open(IMAGE_PATH, 'wb') as f:
         f.write(data)

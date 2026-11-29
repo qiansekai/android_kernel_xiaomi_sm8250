@@ -15,6 +15,7 @@ padded with NUL and truncated the banner to its first fragment).
 """
 import sys
 import os
+import re
 
 IMAGE_PATH = sys.argv[1] if len(sys.argv) > 1 else 'out/arch/arm64/boot/Image'
 
@@ -124,6 +125,24 @@ if start >= 0:
               f'original ({old_len}B), skipped')
 else:
     print('  WARNING: linux_proc_banner not found')
+
+# 5) UTS_RELEASE / vermagic: "4.19.325-cipXXX-stXX-aptusitu-perf-g<hash>".
+# KernelSU prints this verbatim ("Initialized on: ...") and the module loader
+# compares it against each module's vermagic. Rewrite it to the stock release.
+# The vermagic entry is followed by " SMP preempt mod_unload ..." in the SAME
+# string, so that one must be space padded; the standalone copies are NUL padded.
+UTS_PAT = re.compile(rb'4\.19\.325-cip\d+-st\d+-aptusitu-perf-g[0-9a-f]+')
+STOCK_RELEASE = b'4.19.157-perf-gf8cdf943b2b3'
+
+for m in reversed(list(UTS_PAT.finditer(bytes(data)))):
+    s, e = m.span()
+    is_vermagic = bytes(data[e:e + 4]) == b' SMP'
+    pad = b' ' if is_vermagic else b'\x00'
+    data[s:s + len(STOCK_RELEASE)] = STOCK_RELEASE
+    data[s + len(STOCK_RELEASE):e] = pad * (e - s - len(STOCK_RELEASE))
+    print(f'  UTS_RELEASE at offset {s}: {e - s} -> {len(STOCK_RELEASE)} bytes'
+          f'{" (vermagic, space padded)" if is_vermagic else ""}')
+    patched += 1
 
 if patched > 0:
     with open(IMAGE_PATH, 'wb') as f:

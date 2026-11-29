@@ -34,6 +34,8 @@ on:
       - 'include/linux/susfs_def.h'
       - 'kernel/sys.c'
       - 'drivers/kernelsu/**'
+      - 'drivers/usb/**'
+      - 'drivers/power/supply/**'
       - 'scripts/fix_banner.py'
       - 'scripts/patch_selinux_sid.py'
       - '.github/workflows/build-custom.yml'

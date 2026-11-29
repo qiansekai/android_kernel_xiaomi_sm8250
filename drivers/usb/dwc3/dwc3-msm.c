@@ -5069,6 +5069,16 @@ static int dwc3_msm_runtime_suspend(struct device *dev)
 	dev_dbg(dev, "DWC3-msm runtime suspend\n");
 	dbg_event(0xFF, "RT Sus", 0);
 
+	/*
+	 * alioth (2026-11-29): keep the controller out of runtime LPM while
+	 * VBUS is present. Entering LPM with the cable attached leaves ep0
+	 * requests unqueued ("Unable to dequeue while in LPM") and adbd dies
+	 * until USB debugging is toggled. Returning -EBUSY affects runtime PM
+	 * only; system suspend and unplugged standby are unchanged.
+	 */
+	if (mdwc->vbus_active && !mdwc->in_host_mode)
+		return -EBUSY;
+
 	return dwc3_msm_suspend(mdwc, true);
 }
 

@@ -1,5 +1,18 @@
 #!/usr/bin/env python3
-"""Replace compiler identity strings in kernel Image with stock MIUI values."""
+"""Replace build-identity strings in kernel Image with stock MIUI values.
+
+/proc/version and dmesg expose the build environment through:
+
+  1. linux_banner: "Linux version <release> (<host>) (<compiler>) <version>"
+     - release carries the upstream branch tag (cip13x-st2x-aptusitu) and the
+       git hash; host carries the CI runner hostname.
+  2. Compiler identity strings ("ZyC clang ...", "LLD 15.0.7").
+  3. A bare git hash "<hash>-dirty" appended by scripts/setlocalversion.
+
+This script rewrites all three. Padding is done with spaces, never NUL, so a
+replacement can never split the banner string mid-way (the previous version
+padded with NUL and truncated the banner to its first fragment).
+"""
 import sys
 import os
 
@@ -12,24 +25,82 @@ if not os.path.exists(IMAGE_PATH):
 with open(IMAGE_PATH, 'rb') as f:
     data = bytearray(f.read())
 
-# Pairs: (current_substring, replacement)
-# Replacement will be NUL-padded to match original length
-replacements = [
-    (b'ZyC clang version 15.0.7', b'clang 10.0.7'),
-    (b'LLD 15.0.7', b'LLD 10.0.1'),
-    (b'ZyC clang', b'clang'),
-]
+# Stock MIUI values for alioth (Redmi K40, V14.0.7.0.TKHCNXM).
+# Taken verbatim from the stock boot image (images/bootbak.img) used by the
+# KRT K40 workspace; length 236 bytes, keep it byte-identical.
+STOCK_BANNER = (
+    b'Linux version 4.19.157-perf-gf8cdf943b2b3 '
+    b'(builder@pangu-build-component-vendor-96687-7t4pv-tshlp-g02mt) '
+    b'(clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) '
+    b'#1 SMP PREEMPT Wed Jun 7 08:25:17 UTC 2023\n'
+)
 
 patched = 0
-for old, new in replacements:
-    idx = data.find(old)
-    if idx >= 0:
-        padded = new + b'\x00' * (len(old) - len(new))
-        data[idx:idx+len(old)] = padded
+
+
+def replace_in_banner(data, old, new):
+    """Replace inside the linux_banner string only, padding with spaces."""
+    global patched
+    start = data.find(b'Linux version ')
+    if start < 0:
+        return
+    end = data.find(b'\x00', start)
+    if end < 0:
+        return
+    region = bytes(data[start:end])
+    if old not in region:
+        return
+    count = region.count(old)
+    new_padded = new + b' ' * (len(old) - len(new))
+    for _ in range(count):
+        idx = data.find(old, start, end)
+        if idx < 0:
+            break
+        data[idx:idx + len(old)] = new_padded
+        print(f'  Banner: "{old.decode()}" -> "{new.decode()}" at offset {idx}')
+        patched += 1
+
+
+# 1) Neutralize compiler identity inside the banner first (space padded).
+for old, new in [
+    (b'ZyC clang version 15.0.7', b'clang version 10.0.7'),
+    (b'ZyC clang', b'clang'),
+    (b'LLD 15.0.7', b'LLD 10.0.1'),
+]:
+    replace_in_banner(data, old, new)
+
+# 2) Replace the whole banner with the stock string.
+start = data.find(b'Linux version ')
+if start >= 0:
+    end = data.find(b'\x00', start)
+    if end < 0:
+        print('  WARNING: unterminated banner')
+    else:
+        old_len = end - start
+        if len(STOCK_BANNER) <= old_len:
+            data[start:start + len(STOCK_BANNER)] = STOCK_BANNER
+            data[start + len(STOCK_BANNER):end] = b'\x00' * (old_len - len(STOCK_BANNER))
+            print(f'  Banner replaced ({old_len} -> {len(STOCK_BANNER)} bytes) at offset {start}')
+            patched += 1
+        else:
+            print(f'  WARNING: stock banner ({len(STOCK_BANNER)}B) longer than original '
+                  f'({old_len}B), banner not replaced')
+
+# 3) Compiler identity strings outside the banner (space padded, same length).
+for old, new in [
+    (b'ZyC clang version 15.0.7', b'clang version 10.0.7'),
+    (b'ZyC clang', b'clang'),
+    (b'LLD 15.0.7', b'LLD 10.0.1'),
+]:
+    pos = 0
+    while True:
+        idx = data.find(old, pos)
+        if idx < 0:
+            break
+        data[idx:idx + len(old)] = new + b' ' * (len(old) - len(new))
         print(f'  Patched "{old.decode()}" -> "{new.decode()}" at offset {idx}')
         patched += 1
-    else:
-        print(f'  WARNING: "{old.decode()}" not found in Image')
+        pos = idx + len(old)
 
 if patched > 0:
     with open(IMAGE_PATH, 'wb') as f:

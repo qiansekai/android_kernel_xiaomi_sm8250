@@ -5070,13 +5070,18 @@ static int dwc3_msm_runtime_suspend(struct device *dev)
 	dbg_event(0xFF, "RT Sus", 0);
 
 	/*
-	 * alioth (2026-11-29): keep the controller out of runtime LPM while
-	 * VBUS is present. Entering LPM with the cable attached leaves ep0
-	 * requests unqueued ("Unable to dequeue while in LPM") and adbd dies
-	 * until USB debugging is toggled. Returning -EBUSY affects runtime PM
-	 * only; system suspend and unplugged standby are unchanged.
+	 * alioth (2026-11-30): keep the controller out of runtime LPM only while
+	 * the USB link is actually enumerated. Entering LPM with an enumerated
+	 * host leaves ep0 requests unqueued ("Unable to dequeue while in LPM")
+	 * and adbd dies until USB debugging is toggled.
+	 *
+	 * Gating on USB_STATE_CONFIGURED instead of plain VBUS presence means a
+	 * charger-only cable (VBUS present, link never configured) still lets
+	 * runtime suspend happen, so deep sleep stays available in that case.
+	 * Runtime PM only; system suspend is untouched.
 	 */
-	if (mdwc->vbus_active && !mdwc->in_host_mode)
+	if (mdwc->vbus_active && !mdwc->in_host_mode &&
+	    dwc->gadget.state == USB_STATE_CONFIGURED)
 		return -EBUSY;
 
 	return dwc3_msm_suspend(mdwc, true);

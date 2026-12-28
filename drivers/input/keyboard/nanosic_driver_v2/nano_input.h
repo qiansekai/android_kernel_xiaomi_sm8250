@@ -1,4 +1,4 @@
-﻿#ifndef __NANO_INPUT_H__
+#ifndef __NANO_INPUT_H__
 #define __NANO_INPUT_H__
 
 

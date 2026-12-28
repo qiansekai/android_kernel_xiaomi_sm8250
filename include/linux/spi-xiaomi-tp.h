@@ -9,16 +9,16 @@
 
 #define TP_SPI_DEBUG
 
-#define TP_TAG	"[TP_SPI]: "
+#define TP_TAG "[TP_SPI]: "
 
 #undef PDEBUG
 #ifdef TP_SPI_DEBUG
 #ifdef __KERNEL__
-#define PDEBUG(fmt, args...)printk(KERN_ERR TP_TAG fmt, ##args)
-#else  /*NO __KERNEL__*/
-#define PDEBUG(fmt, args...)fprintf(stderr, TP_TAG fmt, ##args)
+#define PDEBUG(fmt, args...) printk(KERN_ERR TP_TAG fmt, ##args)
+#else /*NO __KERNEL__*/
+#define PDEBUG(fmt, args...) fprintf(stderr, TP_TAG fmt, ##args)
 #endif /*END __KERNEL__*/
-#else  /*NO TP_SPI_DEBUG*/
+#else /*NO TP_SPI_DEBUG*/
 #define PDEBUG(fmt, args...)
 #endif /*END TP_SPI_DEBUG*/
 

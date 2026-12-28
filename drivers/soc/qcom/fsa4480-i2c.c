@@ -151,11 +151,10 @@ static int fsa4480_usbc_analog_setup_switches(struct fsa4480_priv *fsa_priv)
 	dev_dbg(dev, "%s: setting GPIOs active = %d\n",
 		__func__, mode.intval != POWER_SUPPLY_TYPEC_NONE);
 
-	if ((atomic_read(&(fsa_priv->usbc_mode)) != mode.intval) &&
-		(mode.intval == POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER ||
-		mode.intval == POWER_SUPPLY_TYPEC_NONE)) {
-		atomic_set(&(fsa_priv->usbc_mode), mode.intval);
-	}
+	if ((atomic_read(&fsa_priv->usbc_mode) != mode.intval) &&
+	    (mode.intval == POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER ||
+	     mode.intval == POWER_SUPPLY_TYPEC_NONE))
+		atomic_set(&fsa_priv->usbc_mode, mode.intval);
 
 	switch (mode.intval) {
 	/* add all modes FSA should notify for in here */
@@ -363,7 +362,7 @@ static int fsa4480_probe(struct i2c_client *i2c,
 {
 	struct fsa4480_priv *fsa_priv;
 	int rc = 0;
-#if IS_ENABLED(CONFIG_MACH_XIAOMI_MUNCH)
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
 	union power_supply_propval mode;
 #endif
 
@@ -417,18 +416,18 @@ static int fsa4480_probe(struct i2c_client *i2c,
 
 	BLOCKING_INIT_NOTIFIER_HEAD(&fsa_priv->fsa4480_notifier);
 
-#if IS_ENABLED(CONFIG_MACH_XIAOMI_MUNCH)
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
 	/* set usbc_mode initial value */
 	rc = power_supply_get_property(fsa_priv->usb_psy,
-			POWER_SUPPLY_PROP_TYPEC_MODE, &mode);
+				       POWER_SUPPLY_PROP_TYPEC_MODE, &mode);
 	if (rc) {
 		dev_err(fsa_priv->dev,
-				"%s: Unable to read USB TYPEC_MODE during probe: %d\n",
-				__func__, rc);
+			"%s: Unable to read USB TYPEC_MODE during probe: %d\n",
+			__func__, rc);
 	} else {
-		atomic_set(&(fsa_priv->usbc_mode), mode.intval);
+		atomic_set(&fsa_priv->usbc_mode, mode.intval);
 		dev_info(fsa_priv->dev, "%s: set usbc_mode to %d\n",
-				__func__, fsa_priv->usbc_mode.counter);
+			 __func__, atomic_read(&fsa_priv->usbc_mode));
 	}
 #endif
 

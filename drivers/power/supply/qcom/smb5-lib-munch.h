@@ -267,6 +267,7 @@ enum quick_charge_type {
 	QUICK_CHARGE_FAST,
 	QUICK_CHARGE_FLASH,
 	QUICK_CHARGE_TURBE,
+	QUICK_CHARGE_SUPER,
 	QUICK_CHARGE_MAX,
 };
 
@@ -850,6 +851,7 @@ struct smb_charger {
 	int			batt_profile_fcc_ua;
 	int			batt_profile_fv_uv;
 	int			non_fcc_batt_profile_fv_uv;
+	int			diff_fv_val;
 
 	int			usb_icl_delta_ua;
 	int			pulse_cnt;

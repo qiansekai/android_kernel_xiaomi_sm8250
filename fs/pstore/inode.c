@@ -37,6 +37,8 @@
 #include <linux/spinlock.h>
 #include <linux/uaccess.h>
 #ifdef CONFIG_PSTORE_LAST_KMSG
+#include <linux/mm.h>
+#include <linux/mutex.h>
 #include <linux/proc_fs.h>
 #endif
 
@@ -301,21 +303,28 @@ bool pstore_is_mounted(void)
 }
 
 #ifdef CONFIG_PSTORE_LAST_KMSG
-
+static DEFINE_MUTEX(last_kmsg_lock);
 static char *console_buffer;
 static ssize_t console_bufsize;
+static struct proc_dir_entry *last_kmsg_entry;
 
 static ssize_t last_kmsg_read(struct file *file, char __user *buf,
 		size_t len, loff_t *offset)
 {
-	return simple_read_from_buffer(buf, len, offset,
+	ssize_t ret;
+
+	mutex_lock(&last_kmsg_lock);
+	ret = simple_read_from_buffer(buf, len, offset,
 			console_buffer, console_bufsize);
+	mutex_unlock(&last_kmsg_lock);
+
+	return ret;
 }
 
 static const struct file_operations last_kmsg_fops = {
-	.owner          = THIS_MODULE,
-	.read           = last_kmsg_read,
-	.llseek         = default_llseek,
+	.owner		= THIS_MODULE,
+	.read		= last_kmsg_read,
+	.llseek		= default_llseek,
 };
 #endif
 
@@ -426,9 +435,22 @@ int pstore_mkfile(struct dentry *root, struct pstore_record *record)
 	spin_unlock_irqrestore(&allpstore_lock, flags);
 
 #ifdef CONFIG_PSTORE_LAST_KMSG
-	if (record->type == PSTORE_TYPE_CONSOLE) {
-		console_buffer = private->record->buf;
-		console_bufsize = size;
+	if (record->type == PSTORE_TYPE_CONSOLE && size > 0 &&
+	    private->record->buf) {
+		char *old_buf, *new_buf;
+
+		new_buf = kvmalloc(size, GFP_KERNEL);
+		if (new_buf) {
+			memcpy(new_buf, private->record->buf, size);
+			mutex_lock(&last_kmsg_lock);
+			old_buf = console_buffer;
+			console_buffer = new_buf;
+			console_bufsize = size;
+			mutex_unlock(&last_kmsg_lock);
+			kvfree(old_buf);
+		} else {
+			pr_err("Failed to allocate last_kmsg buffer\n");
+		}
 	}
 #endif
 
@@ -517,9 +539,6 @@ static struct file_system_type pstore_fs_type = {
 int __init pstore_init_fs(void)
 {
 	int err;
-#ifdef CONFIG_PSTORE_LAST_KMSG
-	struct proc_dir_entry *last_kmsg_entry = NULL;
-#endif
 
 	/* Create a convenient mount point for people to access pstore */
 	err = sysfs_create_mount_point(fs_kobj, "pstore");
@@ -527,23 +546,39 @@ int __init pstore_init_fs(void)
 		goto out;
 
 	err = register_filesystem(&pstore_fs_type);
-	if (err < 0)
+	if (err < 0) {
 		sysfs_remove_mount_point(fs_kobj, "pstore");
+		goto out;
+	}
 
 #ifdef CONFIG_PSTORE_LAST_KMSG
 	last_kmsg_entry = proc_create_data("last_kmsg", S_IFREG | S_IRUGO,
 			NULL, &last_kmsg_fops, NULL);
-	if (!last_kmsg_entry) {
+	if (!last_kmsg_entry)
 		pr_err("Failed to create last_kmsg\n");
-		goto out;
-	}
 #endif
+
 out:
 	return err;
 }
 
 void __exit pstore_exit_fs(void)
 {
+#ifdef CONFIG_PSTORE_LAST_KMSG
+	char *old_buf;
+
+	if (last_kmsg_entry) {
+		proc_remove(last_kmsg_entry);
+		last_kmsg_entry = NULL;
+	}
+
+	mutex_lock(&last_kmsg_lock);
+	old_buf = console_buffer;
+	console_buffer = NULL;
+	console_bufsize = 0;
+	mutex_unlock(&last_kmsg_lock);
+	kvfree(old_buf);
+#endif
 	unregister_filesystem(&pstore_fs_type);
 	sysfs_remove_mount_point(fs_kobj, "pstore");
 }

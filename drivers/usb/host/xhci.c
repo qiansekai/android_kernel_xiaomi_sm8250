@@ -4008,6 +4008,9 @@ int xhci_alloc_dev(struct usb_hcd *hcd, struct usb_device *udev)
 	if (!command)
 		return 0;
 
+	/* Let command-ring recovery own timeout completion and cleanup. */
+	command->timeout_ms = 3000;
+
 	spin_lock_irqsave(&xhci->lock, flags);
 	ret = xhci_queue_slot_control(xhci, command, TRB_ENABLE_SLOT, 0);
 	if (ret) {

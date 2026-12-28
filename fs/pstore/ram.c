@@ -971,9 +971,9 @@ static void __init ramoops_register_dummy(void)
 	}
 }
 
-struct ramoops_platform_data ramoops_data;
+static struct ramoops_platform_data ramoops_data;
 
-static struct platform_device ramoops_dev  = {
+static struct platform_device ramoops_dev = {
 	.name = "ramoops",
 	.dev = {
 		.platform_data = &ramoops_data,
@@ -988,6 +988,9 @@ static int __init ramoops_memreserve(char *p)
 		return 1;
 
 	size = memparse(p, &p) & PAGE_MASK;
+	if (!size)
+		return 0;
+
 	ramoops_data.mem_size = size;
 	ramoops_data.mem_address = 0xB0000000;
 	ramoops_data.console_size = size / 2;
@@ -995,7 +998,8 @@ static int __init ramoops_memreserve(char *p)
 	ramoops_data.dump_oops = 1;
 
 	pr_info("msm_reserve_ramoops_memory addr=%llx,size=%lx\n",
-		ramoops_data.mem_address, ramoops_data.mem_size);
+		(unsigned long long)ramoops_data.mem_address,
+		ramoops_data.mem_size);
 	pr_info("msm_reserve_ramoops_memory record_size=%lx,ftrace_size=%lx\n",
 		ramoops_data.record_size, ramoops_data.ftrace_size);
 
@@ -1007,6 +1011,9 @@ early_param("ramoops_memreserve", ramoops_memreserve);
 
 static int __init msm_register_ramoops_device(void)
 {
+	if (!ramoops_data.mem_size)
+		return 0;
+
 	pr_info("msm_register_ramoops_device\n");
 	if (platform_device_register(&ramoops_dev))
 		pr_info("Unable to register ramoops platform device\n");

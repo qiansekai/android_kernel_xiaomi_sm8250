@@ -5,16 +5,18 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/printk.h>
+#include <linux/uaccess.h>
+#ifdef CONFIG_BOOTUP_RECLAIM
 #include <linux/swap.h>
 #include <linux/gfp.h>
+#endif
 
-#define MAX_RECORD_NUM 2048
-#define MAX_ONE_RECORD_SIZE 128
+#define MAX_RECORD_NUM		2048
+#define MAX_ONE_RECORD_SIZE	128
 
 #ifdef CONFIG_BOOTUP_RECLAIM
-#define BUFF_SIZE           64
+#define BUFF_SIZE		64
 static DEFINE_SPINLOCK(mr_lock);
-static DEFINE_SPINLOCK(ml_lock);
 static char reclaim_buff[BUFF_SIZE];
 #endif
 
@@ -24,7 +26,7 @@ struct perflock_records_buff {
 	struct timespec key_time;
 };
 
-struct perflock_records_buff plr_buff[MAX_RECORD_NUM];
+static struct perflock_records_buff plr_buff[MAX_RECORD_NUM];
 static u32 plr_num;
 static u32 index_head;
 static u32 index_tail;
@@ -86,12 +88,11 @@ static int perflock_records_show(struct seq_file *seq, void *v)
 			for (i = 0; i <= index_tail; i++) {
 				rtc_time_to_tm(plr_buff[i].key_time.tv_sec,
 					       &tm);
-				seq_printf(
-					seq,
-					"%d-%02d-%02d %02d:%02d:%02d UTC { %s }\n",
-					tm.tm_year + 1900, tm.tm_mon + 1,
-					tm.tm_mday, tm.tm_hour, tm.tm_min,
-					tm.tm_sec, plr_buff[i].msg);
+				seq_printf(seq,
+					   "%d-%02d-%02d %02d:%02d:%02d UTC { %s }\n",
+					   tm.tm_year + 1900, tm.tm_mon + 1,
+					   tm.tm_mday, tm.tm_hour, tm.tm_min,
+					   tm.tm_sec, plr_buff[i].msg);
 			}
 		}
 	}
@@ -111,7 +112,7 @@ static ssize_t perflock_records_write(struct file *file,
 {
 	char buf[MAX_ONE_RECORD_SIZE] = { 0 };
 
-	if (count > MAX_ONE_RECORD_SIZE)
+	if (!count || count >= MAX_ONE_RECORD_SIZE)
 		return -EINVAL;
 
 	if (copy_from_user(buf, userbuf, count))
@@ -125,11 +126,9 @@ static ssize_t perflock_records_write(struct file *file,
 #ifdef CONFIG_BOOTUP_RECLAIM
 static int global_reclaim_show(struct seq_file *seq, void *v)
 {
-	spin_lock(&ml_lock);
-
+	spin_lock(&mr_lock);
 	seq_printf(seq, "%s", reclaim_buff);
-
-	spin_unlock(&ml_lock);
+	spin_unlock(&mr_lock);
 
 	return 0;
 }
@@ -141,36 +140,35 @@ static int global_reclaim_open(struct inode *inode, struct file *file)
 
 static void global_reclaim_record(unsigned long nr_reclaim)
 {
-	if (!spin_trylock(&mr_lock))
-		return;
-
+	spin_lock(&mr_lock);
 	snprintf(reclaim_buff, BUFF_SIZE, "reclaim %lu pages", nr_reclaim);
-
 	spin_unlock(&mr_lock);
 }
 
-static ssize_t global_reclaim_write(struct file *file, const char __user *userbuf,
-		size_t count, loff_t *data)
+static ssize_t global_reclaim_write(struct file *file,
+				    const char __user *userbuf,
+				    size_t count, loff_t *data)
 {
-	char buf[BUFF_SIZE] = {0};
+	char buf[BUFF_SIZE] = { 0 };
 	unsigned long reclaim_size = 0;
 	unsigned long nr_reclaim = 0;
 	int err = 0;
 
-	if (count > BUFF_SIZE)
+	if (!count || count >= BUFF_SIZE)
 		return -EINVAL;
 
 	if (copy_from_user(buf, userbuf, count))
 		return -EFAULT;
 
 	err = kstrtoul(buf, 10, &reclaim_size);
-	if (err != 0)
+	if (err)
 		return err;
 
-	if(reclaim_size <= 0)
-		return 0;
+	if (reclaim_size == 0)
+		return count;
 
-	nr_reclaim = try_to_free_mem_cgroup_pages(NULL, reclaim_size, GFP_KERNEL, true);
+	nr_reclaim = try_to_free_mem_cgroup_pages(NULL, reclaim_size,
+						  GFP_KERNEL, true);
 	global_reclaim_record(nr_reclaim);
 
 	return count;
@@ -178,20 +176,20 @@ static ssize_t global_reclaim_write(struct file *file, const char __user *userbu
 #endif
 
 static const struct file_operations perflock_records_ops = {
-	.open = perflock_records_open,
-	.read = seq_read,
-	.write = perflock_records_write,
-	.llseek = seq_lseek,
-	.release = single_release,
+	.open		= perflock_records_open,
+	.read		= seq_read,
+	.write		= perflock_records_write,
+	.llseek		= seq_lseek,
+	.release	= single_release,
 };
 
 #ifdef CONFIG_BOOTUP_RECLAIM
 static const struct file_operations global_reclaim_ops = {
-	.open           = global_reclaim_open,
-	.read           = seq_read,
-	.write          = global_reclaim_write,
-	.llseek         = seq_lseek,
-	.release        = single_release,
+	.open		= global_reclaim_open,
+	.read		= seq_read,
+	.write		= global_reclaim_write,
+	.llseek		= seq_lseek,
+	.release	= single_release,
 };
 #endif
 
@@ -199,21 +197,32 @@ static int __init perf_helper_init(void)
 {
 	struct proc_dir_entry *entry;
 #ifdef CONFIG_BOOTUP_RECLAIM
-        struct proc_dir_entry *global_reclaim_entry;
+	struct proc_dir_entry *global_reclaim_entry;
 #endif
 
 	entry = proc_create("perflock_records", 0664, NULL,
 			    &perflock_records_ops);
 	if (!entry)
-		pr_err("%s: create perflock_records node failed\n");
+		pr_err("%s: create perflock_records node failed\n", __func__);
 
 #ifdef CONFIG_BOOTUP_RECLAIM
-        global_reclaim_entry = proc_create("global_reclaim", 0664, NULL, &global_reclaim_ops);
-        if (!global_reclaim_entry)
-                printk(KERN_ERR "%s: create global_reclaim node failed\n");
+	global_reclaim_entry = proc_create("global_reclaim", 0664, NULL,
+					   &global_reclaim_ops);
+	if (!global_reclaim_entry)
+		pr_err("%s: create global_reclaim node failed\n", __func__);
 #endif
 
 	return 0;
 }
 
+static void __exit perf_helper_exit(void)
+{
+	remove_proc_entry("perflock_records", NULL);
+#ifdef CONFIG_BOOTUP_RECLAIM
+	remove_proc_entry("global_reclaim", NULL);
+#endif
+}
+
 module_init(perf_helper_init);
+module_exit(perf_helper_exit);
+MODULE_LICENSE("GPL v2");

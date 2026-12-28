@@ -1,4 +1,4 @@
-﻿/** ***************************************************************************
+/** ***************************************************************************
  * @file nano_cdev.c
  *
  * @brief Communicate with user space through character device driver
@@ -287,9 +287,9 @@ Nanosic_chardev_fops_open(
  * process has a file open.
  ** */
 
-static unsigned int
+static __poll_t
 Nanosic_chardev_fops_poll (struct file *file, struct poll_table_struct *wait){
-	return -ENOSYS;
+	return EPOLLERR;
 }
 
 /** ***************************************************************************

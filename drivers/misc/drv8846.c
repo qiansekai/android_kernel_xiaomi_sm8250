@@ -44,6 +44,7 @@
 #include <linux/hrtimer.h>
 #include <linux/debugfs.h>
 #include <linux/drv8846.h>
+#include <linux/input/xiaomi_touch_boost.h>
 
 static DECLARE_WAIT_QUEUE_HEAD(poll_wait_queue);
 
@@ -108,6 +109,7 @@ static int __drv8846_config_pwm(struct drv8846_soc_ctrl *c_ctrl,
 		gpio_direction_output(c_ctrl->gpio_sleep, 0);
 		atomic_set(&c_ctrl->move_done, 1);
 		wake_up(&poll_wait_queue);
+		lpm_disable_for_dev(false, XIAOMI_LPM_EVENT_FCAM);
 	} else {
 		gpio_direction_output(c_ctrl->gpio_sleep, 1);
 	}
@@ -159,7 +161,7 @@ static enum hrtimer_restart pwm_hrtimer_handler(struct hrtimer *timer)
 		return HRTIMER_RESTART;
 }
 
-void drv8846_move(struct drv8846_soc_ctrl *c_ctrl)
+static void drv8846_move(struct drv8846_soc_ctrl *c_ctrl)
 {
 	pr_info("move %s\n", (c_ctrl->pdata.dir ? "up" : "down"));
 
@@ -173,6 +175,7 @@ void drv8846_move(struct drv8846_soc_ctrl *c_ctrl)
 	c_ctrl->pwm_setting.pre_period_ns = c_ctrl->pdata.speed_period;
 	c_ctrl->pwm_setting.duty_ns = c_ctrl->pdata.speed_period >> 1;
 
+	lpm_disable_for_dev(true, XIAOMI_LPM_EVENT_FCAM);
 	hrtimer_start(&c_ctrl->pwm_timer,
 		      ktime_set(c_ctrl->pdata.speed_duration / MSEC_PER_SEC,
 				(c_ctrl->pdata.speed_duration % MSEC_PER_SEC) *
@@ -501,7 +504,7 @@ mode0_gpio_req_err:
 	return rc;
 }
 
-int drv8846_parse_dt(struct drv8846_soc_ctrl *c_ctrl)
+static int drv8846_parse_dt(struct drv8846_soc_ctrl *c_ctrl)
 {
 	int rc = 0;
 	struct device_node *of_node = NULL;
@@ -735,6 +738,7 @@ static int drv8846_remove(struct platform_device *pdev)
 
 	cancel_work_sync(&c_ctrl->pwm_apply_work);
 	hrtimer_cancel(&c_ctrl->pwm_timer);
+	lpm_disable_for_dev(false, XIAOMI_LPM_EVENT_FCAM);
 	mutex_destroy(&c_ctrl->motor_mutex);
 	devm_pwm_put(&c_ctrl->pdev->dev, c_ctrl->pwm_dev);
 

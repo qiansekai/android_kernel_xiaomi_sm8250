@@ -43,6 +43,10 @@
 #include <linux/jiffies.h>
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
 
+#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
+#include <linux/input/tp_common.h>
+#endif
+
 #if NVT_TOUCH_ESD_PROTECT
 static struct delayed_work nvt_esd_check_work;
 static struct workqueue_struct *nvt_esd_check_wq;
@@ -98,8 +102,7 @@ static void nvt_all_para_recovery(void);
 
 extern int dsi_panel_lockdown_info_read(unsigned char *plockdowninfo);
 extern void dsi_panel_doubleclick_enable(bool on);
-extern void touch_irq_boost(void);
-extern void lpm_disable_for_dev(bool on, char event_dev);
+#include <linux/input/xiaomi_touch_boost.h>
 
 uint32_t ENG_RST_ADDR  = 0x7FFF80;
 uint32_t SPI_RD_FAST_ADDR = 0;	//read from dtsi
@@ -128,6 +131,33 @@ const uint16_t gesture_key_array[] = {
 	KEY_POWER,  //GESTURE_SLIDE_LEFT
 	KEY_POWER,  //GESTURE_SLIDE_RIGHT
 	KEY_WAKEUP,  //GESTURE_PEN_ONE_CLICK
+};
+#endif
+
+#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
+static ssize_t double_tap_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%d\n", ts->db_wakeup);
+}
+
+static ssize_t double_tap_store(struct kobject *kobj,
+				struct kobj_attribute *attr, const char *buf,
+				size_t count)
+{
+	int rc, val;
+
+	rc = kstrtoint(buf, 10, &val);
+	if (rc)
+		return -EINVAL;
+
+	ts->db_wakeup = !!val;
+	return count;
+}
+
+static struct tp_common_ops double_tap_ops = {
+	.show = double_tap_show,
+	.store = double_tap_store,
 };
 #endif
 
@@ -1773,7 +1803,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 #endif
 
 	touch_irq_boost();
-	lpm_disable_for_dev(true, 0x1);
+	lpm_disable_for_dev(true, XIAOMI_LPM_EVENT_INPUT);
 
 	mutex_lock(&ts->lock);
 
@@ -1857,7 +1887,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 			nvt_ts_pen_gesture_report(pen_format_id);
 		}
 		mutex_unlock(&ts->lock);
-		lpm_disable_for_dev(false, 0x1);
+		lpm_disable_for_dev(false, XIAOMI_LPM_EVENT_INPUT);
 		return IRQ_HANDLED;
 	}
 #endif
@@ -2039,7 +2069,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 XFER_ERROR:
 
 	mutex_unlock(&ts->lock);
-	lpm_disable_for_dev(false, 0x1);
+	lpm_disable_for_dev(false, XIAOMI_LPM_EVENT_INPUT);
 	return IRQ_HANDLED;
 }
 
@@ -3163,6 +3193,10 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	}
 #endif
 
+#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
+	tp_common_set_double_tap_ops(&double_tap_ops);
+#endif
+
 	sprintf(ts->phys, "input/ts");
 	ts->input_dev->name = NVT_TS_NAME;
 	ts->input_dev->phys = ts->phys;
@@ -3426,9 +3460,11 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 err_register_power_supply_notif_failed:
 	mutex_destroy(&ts->power_supply_lock);
 #if defined(CONFIG_DRM_PANEL)
+	if (mi_drm_unregister_client(&ts->drm_panel_notif))
+		NVT_ERR("Error occurred while unregistering drm_panel_notifier.\n");
 err_register_drm_panel_notif_failed:
 #elif defined(_MSM_DRM_NOTIFY_H_)
-	if (mi_drm_unregister_client(&ts->drm_notif))
+	if (msm_drm_unregister_client(&ts->drm_notif))
 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
 err_register_drm_notif_failed:
 #elif defined(CONFIG_FB)

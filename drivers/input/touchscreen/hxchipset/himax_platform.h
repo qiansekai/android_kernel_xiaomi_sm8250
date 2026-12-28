@@ -23,16 +23,18 @@
 #include <linux/spi/spi.h>
 #include <linux/interrupt.h>
 #if defined(CONFIG_HMX_DB)
-	#include <linux/regulator/consumer.h>
+#include <linux/regulator/consumer.h>
 #endif
 
 #define HIMAX_SPI_FIFO_POLLING
 #define HIMAX_BUS_RETRY_TIMES 3
 #define BUS_RW_MAX_LEN 0x20006
 #define BUS_R_HLEN 3
-#define BUS_R_DLEN ((BUS_RW_MAX_LEN-BUS_R_HLEN)-((BUS_RW_MAX_LEN-BUS_R_HLEN)%4))
+#define BUS_R_DLEN                                                             \
+	((BUS_RW_MAX_LEN - BUS_R_HLEN) - ((BUS_RW_MAX_LEN - BUS_R_HLEN) % 4))
 #define BUS_W_HLEN 2
-#define BUS_W_DLEN ((BUS_RW_MAX_LEN-BUS_W_HLEN)-((BUS_RW_MAX_LEN-BUS_W_HLEN)%4))
+#define BUS_W_DLEN                                                             \
+	((BUS_RW_MAX_LEN - BUS_W_HLEN) - ((BUS_RW_MAX_LEN - BUS_W_HLEN) % 4))
 #define DOUBLE_CLICK_WAKE_UP 0
 
 #if defined(CONFIG_TOUCHSCREEN_HIMAX_DEBUG)
@@ -40,10 +42,10 @@
 #define I(x...) pr_info("[HXTP] " x)
 #define W(x...) pr_warn("[HXTP][WARNING] " x)
 #define E(x...) pr_err("[HXTP][ERROR] " x)
-#define DIF(x...) \
-do { \
-	if (debug_flag) \
-		pr_debug("[HXTP][DEBUG] " x) \
+#define DIF(x...)                                                              \
+	do {                                                                   \
+		if (debug_flag)                                                \
+			pr_debug("[HXTP][DEBUG] " x)                           \
 	} while (0)
 #else
 #define D(x...)
@@ -54,24 +56,24 @@ do { \
 #endif
 
 #if defined(CONFIG_HMX_DB)
-#define HX_VTG_MIN_UV			2700000
-#define HX_VTG_MAX_UV			3300000
-#define HX_ACTIVE_LOAD_UA		15000
-#define HX_LPM_LOAD_UA			10
-#define HX_VTG_DIG_MIN_UV		1800000
-#define HX_VTG_DIG_MAX_UV		1800000
-#define HX_ACTIVE_LOAD_DIG_UA	10000
-#define HX_LPM_LOAD_DIG_UA		10
+#define HX_VTG_MIN_UV 2700000
+#define HX_VTG_MAX_UV 3300000
+#define HX_ACTIVE_LOAD_UA 15000
+#define HX_LPM_LOAD_UA 10
+#define HX_VTG_DIG_MIN_UV 1800000
+#define HX_VTG_DIG_MAX_UV 1800000
+#define HX_ACTIVE_LOAD_DIG_UA 10000
+#define HX_LPM_LOAD_DIG_UA 10
 
-#define HX_I2C_VTG_MIN_UV		1800000
-#define HX_I2C_VTG_MAX_UV		1800000
-#define HX_I2C_LOAD_UA			10000
-#define HX_I2C_LPM_LOAD_UA		10
+#define HX_I2C_VTG_MIN_UV 1800000
+#define HX_I2C_VTG_MAX_UV 1800000
+#define HX_I2C_LOAD_UA 10000
+#define HX_I2C_LPM_LOAD_UA 10
 #endif
 
-#define HIMAX_common_NAME	"himax_tp"
-#define HIMAX_I2C_ADDR		0x48
-#define INPUT_DEV_NAME		"himax-touchscreen"
+#define HIMAX_common_NAME "himax_tp"
+#define HIMAX_I2C_ADDR 0x48
+#define INPUT_DEV_NAME "himax-touchscreen"
 
 struct himax_platform_data {
 	int abs_x_min;
@@ -112,9 +114,9 @@ struct himax_platform_data {
 	int irq_gpio;
 	u32 irq_gpio_flags;
 
-	struct regulator *vcc_ana; 
-	struct regulator *vcc_dig; 
-	struct regulator *vcc_i2c; 
+	struct regulator *vcc_ana;
+	struct regulator *vcc_dig;
+	struct regulator *vcc_i2c;
 #endif
 };
 
@@ -127,7 +129,7 @@ void himax_ts_work(struct himax_ts_data *ts);
 enum hrtimer_restart himax_ts_timer_func(struct hrtimer *timer);
 extern int himax_bus_read(uint8_t cmd, uint8_t *buf, uint32_t len);
 extern int himax_bus_write(uint8_t cmd, uint8_t *addr, uint8_t *data,
-	uint32_t len);
+			   uint32_t len);
 extern void himax_int_enable(int enable);
 extern int himax_ts_register_interrupt(void);
 int himax_ts_unregister_interrupt(void);
@@ -138,10 +140,10 @@ void himax_gpio_power_deconfig(struct himax_platform_data *pdata);
 
 #if defined(HX_CONFIG_FB)
 extern int fb_notifier_callback(struct notifier_block *self,
-		unsigned long event, void *data);
+				unsigned long event, void *data);
 #elif defined(HX_CONFIG_DRM)
 extern int drm_notifier_callback(struct notifier_block *self,
-		unsigned long event, void *data);
+				 unsigned long event, void *data);
 #endif
 
 #endif

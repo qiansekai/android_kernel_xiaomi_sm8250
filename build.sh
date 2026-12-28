@@ -185,6 +185,11 @@ if [ $KSU_ENABLE -eq 1 ]; then
     else
         echo "[cache] reuse existing KernelSU/ (FORCE_NET=1 to refresh)"
     fi
+    # Apply SUSFS v2.3+ inline hook patches (requires KernelSU/ tree + drivers/kernelsu symlink)
+    if [ -f scripts/susfs_inline_hook_patches.sh ]; then
+        echo "[+] Applying SUSFS inline hook patches"
+        bash scripts/susfs_inline_hook_patches.sh
+    fi
     # Patch: add default dontaudit rules to suppress AVC log leaks
     sed -i "s|    // Allow all binder transactions|    // Default dontaudit rules to suppress common AVC log leaks\n    ksu_dontaudit(db, \"untrusted_app\", \"lsposed_file\", \"file\", ALL);\n    ksu_dontaudit(db, \"untrusted_app\", \"magisk_file\", \"file\", ALL);\n    ksu_dontaudit(db, \"untrusted_app\", \"su_file\", \"file\", ALL);\n\n    // Allow all binder transactions|" KernelSU/kernel/selinux/rules.c
     echo "[+] Default dontaudit rules added."

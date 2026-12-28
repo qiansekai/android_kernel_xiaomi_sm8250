@@ -155,7 +155,7 @@ static inline const char *proc_get_task_state(struct task_struct *tsk)
 {
 	const char *st = get_task_state(tsk);
 
-	if (susfs_is_current_app() && st[0] == 't')
+	if (susfs_is_current_app_uid() && st[0] == 't')
 		return "S (sleeping)";
 	return st;
 }
@@ -200,7 +200,7 @@ static inline void task_state(struct seq_file *m, struct pid_namespace *ns,
 	seq_put_decimal_ull(m, "\nNgid:\t", ngid);
 	seq_put_decimal_ull(m, "\nPid:\t", pid_nr_ns(pid, ns));
 	seq_put_decimal_ull(m, "\nPPid:\t", ppid);
-	if (susfs_is_current_app())
+	if (susfs_is_current_app_uid())
 		tpid = 0;
 	seq_put_decimal_ull(m, "\nTracerPid:\t", tpid);
 	seq_put_decimal_ull(m, "\nUid:\t", from_kuid_munged(user_ns, cred->uid));

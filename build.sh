@@ -73,7 +73,9 @@ MAKE_ARGS="ARCH=arm64 \
            OBJCOPY=llvm-objcopy \
            OBJDUMP=llvm-objdump \
            STRIP=llvm-strip \
-           KSU_MANAGER_PACKAGE=isekai.joucho"
+           KSU_MANAGER_PACKAGE=isekai.joucho \
+           KSU_EXPECTED_SIZE=0x2f6 \
+           KSU_EXPECTED_HASH=960687311c5868b577b9d5c9511312181b56c4d7a5dfc4fbe3b5fffcb8193b79"
 
 
 if [ "$1" == "j1" ]; then
@@ -178,19 +180,16 @@ echo "TARGET_DEVICE: $TARGET_DEVICE"
 if [ $KSU_ENABLE -eq 1 ]; then
     echo "KSU is enabled"
     if [ "$FORCE_NET" = "1" ] || [ ! -d KernelSU/kernel ]; then
-        echo "[net] KernelSU setup via bundled script (pinned 537a2005)"
-        bash scripts/ksu_setup.sh 537a2005
+        echo "[net] KernelSU setup via bundled script (pinned 177b01445693d697d8d0bfb03b9a07debbdd9053)"
+        bash scripts/ksu_setup.sh 177b01445693d697d8d0bfb03b9a07debbdd9053
     else
         echo "[cache] reuse existing KernelSU/ (FORCE_NET=1 to refresh)"
     fi
-    # Patch: remove v2 APK signature check, verify by package name only
-    sed -i 's/    return check_v2_signature(path, signature_index);$/    return true;/' KernelSU/kernel/manager/apk_sign.c
-    echo "[+] Manager signature check removed."
     # Patch: add default dontaudit rules to suppress AVC log leaks
     sed -i "s|    // Allow all binder transactions|    // Default dontaudit rules to suppress common AVC log leaks\n    ksu_dontaudit(db, \"untrusted_app\", \"lsposed_file\", \"file\", ALL);\n    ksu_dontaudit(db, \"untrusted_app\", \"magisk_file\", \"file\", ALL);\n    ksu_dontaudit(db, \"untrusted_app\", \"su_file\", \"file\", ALL);\n\n    // Allow all binder transactions|" KernelSU/kernel/selinux/rules.c
     echo "[+] Default dontaudit rules added."
-    # Patch: enable SELinux hide by default (KernelSU 537a2005 defaults false -> true)
-    sed -i 's/__maybe_static bool ksu_selinux_hide_enabled __read_mostly = false;/__maybe_static bool ksu_selinux_hide_enabled __read_mostly = true;/' KernelSU/kernel/feature/selinux_hide.c
+    # Patch: enable SELinux hide by default (BakaSU defaults false -> true)
+    sed -i 's/__maybe_static bool ksu_selinux_hide_enabled __read_mostly = false;/__maybe_static bool ksu_selinux_hide_enabled __read_mostly = true;/' KernelSU/kernel/feature/selinux_hide/selinux_hide.c
     echo "[+] SELinux hide enabled by default."
     # Patch: cache lsposed_file SID for AVC audit suppression
     python3 scripts/patch_selinux_sid.py
@@ -407,6 +406,7 @@ if [ $KSU_ENABLE -eq 1 ]; then
     -e KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
     -e KSU_SUSFS_OPEN_REDIRECT \
     -e KSU_SUSFS_SUS_MAP \
+    -e KSU_SUSFS_PRIORITY_UID_FILTER \
     -e KSU_MULTI_MANAGER_SUPPORT
     # Patch: cache lsposed_file SID for AVC audit suppression
     python3 scripts/patch_selinux_sid.py

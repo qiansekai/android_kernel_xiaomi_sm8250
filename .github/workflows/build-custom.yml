@@ -26,18 +26,20 @@ on:
         type: boolean
         default: true
   push:
-    branches: [android16-aptusitu-new, android17-merge-20261129]
+    branches: [android16-aptusitu-new, android17-merge-20261129, android17-bakasu-20261228]
     paths:
       - 'build.sh'
       - 'fs/susfs.c'
       - 'fs/proc/**'
-      - 'include/linux/susfs_def.h'
+      - 'include/linux/susfs*.h'
+      - 'fs/**.c'
       - 'kernel/sys.c'
       - 'drivers/kernelsu/**'
       - 'drivers/usb/**'
       - 'drivers/power/supply/**'
       - 'scripts/fix_banner.py'
       - 'scripts/patch_selinux_sid.py'
+      - 'scripts/ksu_setup.sh'
       - '.github/workflows/build-custom.yml'
 
 jobs:
@@ -75,6 +77,12 @@ jobs:
           cd $HOME/zyc-clang
           wget -q https://github.com/ZyCromerZ/Clang/releases/download/15.0.7-20251111-release/Clang-15.0.7-20251111.tar.gz
           tar -zxf Clang-15.0.7-20251111.tar.gz
+
+      - name: Apply SUSFS inline hook patches
+        run: |
+          curl -fsSL -o /tmp/susfs_inline_hook_patches.sh \
+            https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Build_2nd/9cf4a5cf8598f4ed0cb4ecf3513702eaf0d32a4b/Patches/susfs_inline_hook_patches.sh
+          bash /tmp/susfs_inline_hook_patches.sh
 
       - name: Run Custom Build Script
         env:

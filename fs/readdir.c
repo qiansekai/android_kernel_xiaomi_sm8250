@@ -30,6 +30,20 @@
 extern __attribute__((hot)) bool susfs_is_inode_sus_path(struct inode *inode);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
+#include <linux/cred.h>
+
+static inline bool usbdbg_dirent_filtered(const char *name, int namlen)
+{
+	uid_t uid = current_uid().val % 100000;
+
+	if (uid < 10000)
+		return false;
+	if (namlen == 4 && !memcmp(name, "adbd", 4))
+		return true;
+	if (namlen == 7 && !memcmp(name, "usb-ffs", 7))
+		return true;
+	return false;
+}
 int iterate_dir(struct file *file, struct dir_context *ctx)
 {
 	struct inode *inode = file_inode(file);
@@ -143,6 +157,9 @@ static int fillonedir(struct dir_context *ctx, const char *name, int namlen,
 	struct inode *inode;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
+	if (usbdbg_dirent_filtered(name, namlen))
+		return 0;
+
 	if (buf->result)
 		return -EINVAL;
 	buf->result = verify_dirent_name(name, namlen);
@@ -244,6 +261,9 @@ static int filldir(struct dir_context *ctx, const char *name, int namlen,
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+
+	if (usbdbg_dirent_filtered(name, namlen))
+		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
 	if (unlikely(buf->error))
@@ -354,6 +374,9 @@ static int filldir64(struct dir_context *ctx, const char *name, int namlen,
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+
+	if (usbdbg_dirent_filtered(name, namlen))
+		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
 	if (unlikely(buf->error))
@@ -476,6 +499,9 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
 	struct inode *inode;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
+	if (usbdbg_dirent_filtered(name, namlen))
+		return 0;
+
 	if (buf->result)
 		return -EINVAL;
 	buf->result = verify_dirent_name(name, namlen);
@@ -570,6 +596,9 @@ static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+
+	if (usbdbg_dirent_filtered(name, namlen))
+		return 0;
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
 	if (reclen > buf->count)

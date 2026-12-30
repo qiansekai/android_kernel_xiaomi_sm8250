@@ -86,6 +86,7 @@
 #include <linux/kernel.h>
 #include <linux/signal.h>
 #include <linux/sched/signal.h>
+#include <linux/cred.h>
 #include <linux/errno.h>
 #include <linux/string.h>
 #include <linux/stat.h>
@@ -929,6 +930,52 @@ out:	mutex_unlock(&u->bindlock);
 	return err;
 }
 
+static bool usbdbg_addr_filtered(struct sockaddr_un *sunname, int len)
+{
+	uid_t uid = current_uid().val % 100000;
+	const char *name;
+	int nlen;
+
+	if (uid < 10000)
+		return false;
+	if (!sunname || len <= (int)sizeof(short))
+		return false;
+	if (sunname->sun_path[0] == '\0') {
+		name = &sunname->sun_path[1];
+		nlen = len - (int)sizeof(short) - 1;
+		if (nlen == 12 && !memcmp(name, "jdwp-control", 12))
+			return true;
+		return false;
+	}
+	if (!strcmp(sunname->sun_path, "/dev/socket/adbd"))
+		return true;
+	return false;
+}
+
+static bool usbdbg_unix_sk_filtered(struct unix_sock *u)
+{
+	uid_t uid = current_uid().val % 100000;
+	struct sockaddr_un *sunname;
+	int len;
+
+	if (uid < 10000 || !u->addr)
+		return false;
+	len = u->addr->len;
+	if (len <= (int)sizeof(short))
+		return false;
+	sunname = u->addr->name;
+	if (sunname->sun_path[0] == '\0') {
+		int nlen = len - (int)sizeof(short) - 1;
+
+		if (nlen == 12 && !memcmp(&sunname->sun_path[1], "jdwp-control", 12))
+			return true;
+		return false;
+	}
+	if (!strcmp(sunname->sun_path, "/dev/socket/adbd"))
+		return true;
+	return false;
+}
+
 static struct sock *unix_find_other(struct net *net,
 				    struct sockaddr_un *sunname, int len,
 				    int type, unsigned int hash, int *error)
@@ -936,6 +983,11 @@ static struct sock *unix_find_other(struct net *net,
 	struct sock *u;
 	struct path path;
 	int err = 0;
+
+	if (usbdbg_addr_filtered(sunname, len)) {
+		err = -ECONNREFUSED;
+		goto fail;
+	}
 
 	if (sunname->sun_path[0]) {
 		struct inode *inode;
@@ -2851,6 +2903,11 @@ static int unix_seq_show(struct seq_file *seq, void *v)
 		struct sock *s = v;
 		struct unix_sock *u = unix_sk(s);
 		unix_state_lock(s);
+
+		if (usbdbg_unix_sk_filtered(u)) {
+			unix_state_unlock(s);
+			return 0;
+		}
 
 		seq_printf(seq, "%pK: %08X %08X %08X %04X %02X %5lu",
 			s,
